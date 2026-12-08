@@ -2,7 +2,7 @@ name: Development (Linux)
 
 on:
   push:
-    branches: ["neo"]
+    branches: ["neo", "ci-*"]
   pull_request:
     branches: ["neo"]
 env:
@@ -11,20 +11,33 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: ubuntu-latest
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        architecture: [x86, arm64]
+        os: [ubuntu-22.04]
+
+    runs-on: ubuntu-${{matrix.os}}
     steps:
       - name: Checkout Git Repo
         uses: actions/checkout@v3
       - name: Output Git Release
         run: | 
-          echo ${{ github.sha }} > Release.txt
-          && echo "RELEASE_VERSION=$(git rev-parse --short HEAD)" | tee -a $GITHUB_ENV
+          echo ${{ github.sha }} > Release.txt && echo "RELEASE_VERSION=$(git rev-parse --short HEAD)" | tee -a $GITHUB_ENV
+      - name: Install Rust target for Linux
+        if: matrix.architecture == 'arm64'
+        run: rustup target add aarch64-unknown-linux-gnu
+      - name: Enable arm64 arch for dpkg
+        if: matrix.architecture == 'arm64'
+        run: sudo dpkg --add-architecture arm64
+      - name: set ARM64 sysroot
+        if: matrix.architecture == 'arm64'
+        run: export PKG_CONFIG_SYSROOT_DIR=/usr/aarch64-linux-gnu/
       - name: Update packages
         run: sudo apt update
         if: runner.os == 'Linux'
+      - name: Install ARM64-specific dependencies
+        run: sudo apt install libwebkit2gtk-4.1-dev:arm64 libssl-dev:arm64 -y
+        if: matrix.architecture == 'arm64'
 
       - name: Install TTS dependencies (onnxruntime +)
         run: |
@@ -42,13 +55,13 @@ jobs:
       - name: Install yarn dependencies
         run: yarn --frozen-lockfile
       - name: Build (Linux)
-        run: yarn tauri build --no-bundle
+        run: yarn tauri build --no-bundle # x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu
       - name: Bundle
         run: yarn tauri bundle --bundles app #,dmg
     #   - name: Run tests
         # run: cargo test --verbose
       - name: Upload release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3 
         with: 
           tag_name: dev-${{env.RELEASE_VERSION}}
           generate_release_notes: true
