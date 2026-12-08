@@ -16,3 +16,4 @@ devenv.local.yaml
 
 src-tauri/target
 .env
+.DS_Store
